@@ -50,6 +50,7 @@
   #overlay h1 { font-size: 40px; color: #0ff; text-shadow: 0 0 20px #0ff; }
   #overlay p { font-size: 18px; color: #fff; }
   #overlay .sub { font-size: 13px; color: #888; text-align: center; padding: 0 20px; }
+  #version { margin-top: 14px; font-size: 13px; color: #0ff8; letter-spacing: 2px; }
   #overlay button {
     margin-top: 10px;
     padding: 16px 48px;
@@ -85,9 +86,13 @@
   <p>エイリアンを倒せ！</p>
   <div class="sub">ドラッグで移動 / 自動発射<br>画面中央タップで一時停止</div>
   <button id="startBtn">S T A R T</button>
+  <div id="version"></div>
 </div>
 
 <script>
+// バージョン番号（Gitのタグ v1.0 と一致させること）
+const GAME_VERSION = '1.0';
+
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 
@@ -128,8 +133,8 @@ let touchStartX = 0;
 let touchStartPlayerX = 0;
 
 const ITEM_SIZE = 18;
-const BASE_COOLDOWN = 12;
-const MIN_COOLDOWN = 3;
+const BASE_COOLDOWN = 24;
+const MIN_COOLDOWN = 6;
 
 for (let i = 0; i < 80; i++) {
   starField.push({ x: Math.random() * W, y: Math.random() * H, s: Math.random() * 2 + 0.3, v: Math.random() * 0.5 + 0.2 });
@@ -137,7 +142,7 @@ for (let i = 0; i < 80; i++) {
 
 function initGame() {
   score = 0; lives = 3; level = 1;
-  player = { x: W/2, y: H - 70, w: 40, h: 40, speed: 5, invincible: 0, rapidLevel: 0, spreadLevel: 0, rapidTimer: 0, spreadTimer: 0 };
+  player = { x: W/2, y: H - 70, w: 40, h: 40, speed: 2.5, invincible: 0, rapidLevel: 0, spreadLevel: 0, rapidTimer: 0, spreadTimer: 0 };
   bullets = []; enemies = []; particles = []; enemyBullets = []; items = [];
   shootCooldown = 0; enemyShootTimer = 0; levelUpTimer = 0;
   spawnWave();
@@ -347,7 +352,7 @@ function loop(ts) {
   // 自動発射（タッチ中 or スペースキー）
   shootCooldown -= dt;
   if (shootCooldown <= 0) {
-    const cooldown = Math.max(MIN_COOLDOWN, BASE_COOLDOWN - player.rapidLevel * 2);
+    const cooldown = Math.max(MIN_COOLDOWN, BASE_COOLDOWN - player.rapidLevel * 4);
     const spread = player.spreadLevel;
     const angles = spread === 0 ? [0] : spread === 1 ? [-0.18, 0, 0.18] : [-0.32, -0.16, 0, 0.16, 0.32];
     for (const a of angles) {
@@ -474,8 +479,9 @@ function loop(ts) {
     if (e.y > H - 60) { gameOver(); break; }
   }
 
-  // Clear wave
+  // Clear wave — 全滅した瞬間に残っている敵弾を消す
   if (enemies.length === 0) {
+    if (enemyBullets.length > 0) enemyBullets = [];
     levelUpTimer += dt;
     if (levelUpTimer > 60) {
       level++;
@@ -598,7 +604,7 @@ canvas.addEventListener('touchmove', e => {
   const touch = e.changedTouches[0];
   const r = canvas.getBoundingClientRect();
   const scaleX = W / r.width;
-  const dx = (touch.clientX - touchStartX) * scaleX;
+  const dx = (touch.clientX - touchStartX) * scaleX * 0.5;
   player.x = Math.max(player.w/2, Math.min(W - player.w/2, touchStartPlayerX + dx));
 }, { passive: false });
 
@@ -608,6 +614,8 @@ canvas.addEventListener('touchend', e => {
 }, { passive: false });
 
 startBtn.addEventListener('click', startGame);
+
+document.getElementById('version').textContent = 'ver ' + GAME_VERSION;
 
 requestAnimationFrame(loop);
 </script>
