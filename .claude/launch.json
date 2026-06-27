@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "jinjidoko",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8765", "--directory", "/Users/karasawaisamunari/Claude/jinjidoko"],
+      "port": 8765
+    },
+    {
+      "name": "typing-battle",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "4321", "--directory", "/Users/karasawaisamunari/Claude/typing-battle"],
+      "port": 4321
+    }
+  ]
+}

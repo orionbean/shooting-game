@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>タイピングバトル ～言霊の戦士～</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0b1020;
+    --panel: rgba(20,28,54,0.85);
+    --accent: #6cf;
+    --hp: #ff4d6d;
+    --mp: #4da6ff;
+    --ok: #3ddc84;
+    --warn: #ffd166;
+  }
+  html, body { height: 100%; }
+  body {
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+    background: radial-gradient(circle at 50% 20%, #1a2550, #0b1020 70%);
+    color: #eaf0ff;
+    overflow: hidden;
+    user-select: none;
+  }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; padding: 20px; }
+  .hidden { display: none !important; }
+
+  /* ---- タイトル / キャラ選択 ---- */
+  h1 { font-size: clamp(28px, 6vw, 56px); letter-spacing: 4px;
+       text-shadow: 0 0 18px var(--accent); margin-bottom: 6px; }
+  .subtitle { color: var(--accent); margin-bottom: 28px; letter-spacing: 3px; }
+  .chars { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+  .char-card {
+    width: 200px; background: var(--panel); border: 2px solid #2a3a6a;
+    border-radius: 16px; padding: 18px; cursor: pointer; transition: .15s;
+    text-align: center;
+  }
+  .char-card:hover { border-color: var(--accent); transform: translateY(-6px);
+                     box-shadow: 0 10px 30px rgba(100,200,255,.25); }
+  .char-emoji { font-size: 64px; }
+  .char-name { font-size: 20px; font-weight: bold; margin: 8px 0; }
+  .char-desc { font-size: 13px; color: #aab8e0; min-height: 36px; margin-bottom: 10px;}
+  .stat-row { display: flex; justify-content: space-between; font-size: 13px;
+              margin: 4px 0; }
+  .bar-mini { height: 7px; background: #1b2750; border-radius: 4px; flex: 1;
+              margin-left: 8px; overflow: hidden; }
+  .bar-mini > div { height: 100%; border-radius: 4px; }
+  .hint { margin-top: 26px; color: #8aa0d8; font-size: 14px; line-height: 1.7;
+          text-align: center; }
+  kbd { background: #233; border: 1px solid #557; border-bottom-width: 3px;
+        border-radius: 5px; padding: 1px 7px; font-family: monospace; }
+
+  /* ---- バトル画面 ---- */
+  #battle { justify-content: flex-start; padding: 0; }
+  .topbar { width: 100%; display: flex; justify-content: space-between;
+            align-items: flex-start; padding: 14px 20px; gap: 12px; }
+  .status { width: 38%; }
+  .status.enemy { text-align: right; }
+  .status .nm { font-weight: bold; font-size: 16px; margin-bottom: 4px; }
+  .bar { height: 16px; background: #10172e; border-radius: 9px; overflow: hidden;
+         border: 1px solid #2a3a6a; position: relative; margin-bottom: 6px; }
+  .bar > div { height: 100%; width: 100%; transition: width .25s ease; }
+  .bar .label { position: absolute; inset: 0; font-size: 11px; line-height: 16px;
+                text-align: center; color: #fff; text-shadow: 0 0 3px #000; }
+  .hpfill { background: linear-gradient(90deg, #ff4d6d, #ff8da1); }
+  .mpfill { background: linear-gradient(90deg, #4da6ff, #8fd0ff); }
+  .stage-ind { text-align: center; font-size: 14px; color: var(--warn);
+               letter-spacing: 2px; padding-top: 4px; min-width: 90px;}
+
+  .arena { position: relative; width: 100%; flex: 1; overflow: hidden; }
+  .fighter { position: absolute; bottom: 14%; font-size: clamp(70px,16vw,150px);
+             filter: drop-shadow(0 8px 10px rgba(0,0,0,.5)); transition: transform .1s; }
+  #player { left: 6%; }
+  #enemy  { right: 6%; transform: scaleX(-1); }
+  .shake { animation: shake .3s; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-12px)}
+                     75%{transform:translateX(12px)} }
+  #enemy.shake { animation: shakeE .3s; }
+  @keyframes shakeE { 0%,100%{transform:scaleX(-1) translateX(0)}
+                      25%{transform:scaleX(-1) translateX(-12px)}
+                      75%{transform:scaleX(-1) translateX(12px)} }
+  .flash { animation: flash .25s; }
+  @keyframes flash { 0%{filter:brightness(3) drop-shadow(0 0 20px #fff)} 100%{filter:none} }
+
+  /* タイピングパネル：中央。キャラと重ならないよう中央列に配置 */
+  .type-panel {
+    position: absolute; left: 50%; top: 46%; transform: translate(-50%,-50%);
+    width: min(520px, 70%); background: rgba(8,12,28,0.82);
+    border: 2px solid #3a4a8a; border-radius: 18px; padding: 22px 24px;
+    text-align: center; box-shadow: 0 0 40px rgba(60,90,180,.35);
+  }
+  .romaji { font-size: clamp(26px, 4.4vw, 40px); font-family: "Courier New", monospace;
+            letter-spacing: 3px; font-weight: bold; word-break: break-all; min-height: 48px;}
+  .romaji .done { color: var(--ok); }
+  .romaji .cur  { color: #fff; background: var(--accent); border-radius: 4px;
+                  padding: 0 2px; }
+  .romaji .todo { color: #6b7aa8; }
+  .meaning { color: #9fb0e0; font-size: 14px; margin-top: 10px; min-height: 20px;}
+  .combo { color: var(--warn); font-size: 14px; margin-top: 8px; height: 18px; }
+
+  .ult-banner { position: absolute; left: 50%; top: 22%; transform: translateX(-50%);
+                font-size: 30px; font-weight: bold; color: var(--warn);
+                text-shadow: 0 0 16px #ff9; opacity: 0; pointer-events: none; }
+  .ult-banner.show { animation: ult 1.6s ease; }
+  @keyframes ult { 0%{opacity:0; transform:translateX(-50%) scale(.6)}
+                   20%{opacity:1; transform:translateX(-50%) scale(1.15)}
+                   80%{opacity:1} 100%{opacity:0} }
+  .ult-ready { animation: glow 1s infinite alternate; }
+  @keyframes glow { from{box-shadow:0 0 5px var(--warn)} to{box-shadow:0 0 22px var(--warn)} }
+
+  .dmg-pop { position: absolute; font-weight: bold; font-size: 26px; pointer-events:none;
+             animation: pop 0.8s ease-out forwards; text-shadow: 0 0 6px #000; }
+  @keyframes pop { 0%{opacity:1; transform:translateY(0) scale(.8)}
+                   100%{opacity:0; transform:translateY(-60px) scale(1.2)} }
+
+  /* オーバーレイ（クリア/ゲームオーバー等） */
+  .overlay { position: fixed; inset: 0; background: rgba(4,8,20,.86);
+             display: flex; flex-direction: column; align-items: center;
+             justify-content: center; text-align: center; z-index: 50; padding: 20px;}
+  .overlay h2 { font-size: clamp(30px,7vw,60px); margin-bottom: 16px;
+                text-shadow: 0 0 20px var(--accent); }
+  .overlay p { font-size: 18px; color: #cdd8ff; margin-bottom: 8px; line-height:1.6;}
+  button.go { margin-top: 24px; font-size: 20px; padding: 12px 32px; border: none;
+              border-radius: 30px; cursor: pointer; font-weight: bold;
+              background: linear-gradient(90deg, var(--accent), #4da6ff); color: #08122a; }
+  button.go:hover { filter: brightness(1.1); transform: scale(1.04); }
+  .ult-name-tag { color: var(--warn); font-weight: bold; }
+</style>
+</head>
+<body>
+
+<!-- タイトル / キャラ選択 -->
+<div id="title" class="screen">
+  <h1>タイピングバトル</h1>
+  <div class="subtitle">― 言霊（ことだま）の戦士 ―</div>
+  <div class="chars" id="charList"></div>
+  <div class="hint">
+    遊び方：中央に出る<b>ローマ字</b>をタイプして敵を攻撃！<br>
+    敵を1体倒すごとに次のステージへ。全5ステージ。<br>
+    タイプするたびに<b style="color:var(--mp)">MP</b>がたまり、満タンで<kbd>Ctrl</kbd>＋<kbd>J</kbd>の必殺技が使えます。
+  </div>
+</div>
+
+<!-- バトル -->
+<div id="battle" class="screen hidden">
+  <div class="topbar">
+    <div class="status player">
+      <div class="nm" id="pName">勇者</div>
+      <div class="bar"><div class="hpfill" id="pHp"></div><span class="label" id="pHpL"></span></div>
+      <div class="bar" id="mpBar"><div class="mpfill" id="pMp"></div><span class="label" id="pMpL"></span></div>
+    </div>
+    <div class="stage-ind" id="stageInd">STAGE 1 / 5</div>
+    <div class="status enemy">
+      <div class="nm" id="eName">スライム</div>
+      <div class="bar"><div class="hpfill" id="eHp"></div><span class="label" id="eHpL"></span></div>
+    </div>
+  </div>
+
+  <div class="arena">
+    <div class="fighter" id="player">🧙</div>
+    <div class="fighter" id="enemy">🟢</div>
+    <div class="ult-banner" id="ultBanner"></div>
+    <div class="type-panel" id="typePanel">
+      <div class="romaji" id="romaji"></div>
+      <div class="meaning" id="meaning"></div>
+      <div class="combo" id="combo"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+//============== キャラクター定義 ==============
+// hp=体力, atk=攻撃倍率, def=守備倍率（高いほど受けるダメージ減）
+const CHARACTERS = [
+  { id:"warrior", emoji:"⚔️", name:"剣聖アルク",
+    desc:"攻守のバランスが取れた万能型。初めての人におすすめ。",
+    hp:130, atk:1.0, def:1.0,
+    ult:"ブレイドオーバードライブ" },
+  { id:"mage", emoji:"🧙", name:"賢者リオン",
+    desc:"攻撃力は最高だが打たれ弱い。短期決戦の上級者向け。",
+    hp:90, atk:1.45, def:0.7,
+    ult:"アビスカリキュレイト" },
+  { id:"guard", emoji:"🛡️", name:"盾神ガロ",
+    desc:"体力と守備が高い不屈の壁。攻撃は控えめだが粘り強い。",
+    hp:185, atk:0.82, def:1.45,
+    ult:"イモータルレゾナンス" },
+];
+
+//============== 敵（5ステージ）定義 ==============
+// hp=体力, atk=攻撃力, interval=攻撃間隔(ms), tier=単語難易度
+const STAGES = [
+  { emoji:"🟢", name:"スライム",       hp:135, atk:5,  interval:4000, tier:0 },
+  { emoji:"🦇", name:"ヴァンパイアバット", hp:185, atk:7,  interval:3500, tier:1 },
+  { emoji:"🗿", name:"ストーンゴーレム",  hp:240, atk:9,  interval:3100, tier:2 },
+  { emoji:"🐉", name:"炎竜イグニス",     hp:300, atk:12, interval:2700, tier:3 },
+  { emoji:"👹", name:"魔王ヴァルゼ",     hp:370, atk:16, interval:2300, tier:4 },
+];
+
+//============== 単語リスト（難易度別） ==============
+// ローマ字で表示・入力。意味は日本語ヒント。
+const WORDS = [
+  [ // tier0 やさしい
+    ["ken","剣"],["tate","盾"],["hi","火"],["kaze","風"],["mizu","水"],
+    ["yari","槍"],["yume","夢"],["sora","空"],["tori","鳥"],["hana","花"],
+    ["yama","山"],["umi","海"],["ishi","石"],["hoshi","星"],["tuki","月"],
+    ["neko","猫"],["inu","犬"],["ki","木"],["te","手"],["michi","道"],
+  ],
+  [ // tier1
+    ["honoo","炎"],["koori","氷"],["arashi","嵐"],["ryuu","竜"],["kiba","牙"],
+    ["tsubasa","翼"],["hikari","光"],["yami","闇"],["kishi","騎士"],["yoroi","鎧"],
+    ["mahou","魔法"],["senshi","戦士"],["tatakai","戦い"],["seiken","聖剣"],["jaki","邪気"],
+  ],
+  [ // tier2
+    ["kaminari","雷"],["bakuen","爆炎"],["reppuu","烈風"],["hyouga","氷河"],["gouka","業火"],
+    ["raimei","雷鳴"],["zekkou","絶光"],["meikyuu","迷宮"],["fuuin","封印"],["shoukan","召喚"],
+    ["kekkai","結界"],["ougi","奥義"],["zankoku","残酷"],["shippuu","疾風"],["gekirin","逆鱗"],
+  ],
+  [ // tier3
+    ["tenkuuno tsurugi","天空の剣"],["honoono ryuu","炎の竜"],["kurayami no ou","闇の王"],
+    ["hagane no yoroi","鋼の鎧"],["raimei kiba","雷鳴牙"],["gokuen ryuu","獄炎竜"],
+    ["hyouketsu jin","氷結陣"],["shippuu jinrai","疾風迅雷"],["seinaru hikari","聖なる光"],
+    ["jaaku no monsho","邪悪の紋章"],
+  ],
+  [ // tier4 最難関
+    ["tenchi muyou","天地無用"],["kongoufu eshou","金剛不壊"],["bakuretsu kekkai","爆裂結界"],
+    ["zettai reido no jin","絶対零度の陣"],["raijin no ikari","雷神の怒り"],
+    ["shinra bansho","森羅万象"],["gokuen no shihaisha","獄炎の支配者"],
+    ["meikai no monban","冥界の門番"],["eikou naru kifu","栄光なる棋譜"],
+    ["owari naki tatakai","終わりなき戦い"],
+  ],
+];
+
+//============== ゲーム状態 ==============
+let G = null; // ゲーム全体
+let cur = null; // 現在のバトル状態
+
+const $ = id => document.getElementById(id);
+
+//---- タイトル：キャラ表示 ----
+function buildCharList(){
+  const list = $("charList");
+  list.innerHTML = "";
+  CHARACTERS.forEach(c => {
+    const maxH=200, maxA=1.6, maxD=1.6;
+    const card = document.createElement("div");
+    card.className = "char-card";
+    card.innerHTML = `
+      <div class="char-emoji">${c.emoji}</div>
+      <div class="char-name">${c.name}</div>
+      <div class="char-desc">${c.desc}</div>
+      <div class="stat-row">体力<span class="bar-mini"><div style="width:${c.hp/maxH*100}%;background:var(--hp)"></div></span></div>
+      <div class="stat-row">攻撃<span class="bar-mini"><div style="width:${c.atk/maxA*100}%;background:var(--warn)"></div></span></div>
+      <div class="stat-row">守備<span class="bar-mini"><div style="width:${c.def/maxD*100}%;background:var(--mp)"></div></span></div>
+      <div style="margin-top:10px;font-size:12px;color:var(--warn)">必殺技：${c.ult}</div>
+    `;
+    card.onclick = () => startGame(c);
+    list.appendChild(card);
+  });
+}
+
+//---- ゲーム開始 ----
+function startGame(charDef){
+  G = {
+    char: charDef,
+    stageIndex: 0,
+    maxHp: charDef.hp,
+  };
+  $("title").classList.add("hidden");
+  $("battle").classList.remove("hidden");
+  $("player").textContent = charDef.emoji;
+  $("pName").textContent = charDef.name;
+  startStage();
+}
+
+//---- ステージ開始 ----
+function startStage(){
+  const st = STAGES[G.stageIndex];
+  cur = {
+    pHp: G.maxHp, pMp: 0,
+    eHp: st.hp, eMaxHp: st.hp,
+    stage: st,
+    damagePerHit: Math.max(3, Math.round(st.hp / 30)), // ≒30回で撃破
+    typed: "", target: "", targetMeaning: "",
+    wordsCleared: 0, combo: 0,
+    ultActive: false, ultUntil: 0,
+    over: false,
+  };
+  $("eName").textContent = st.name;
+  $("enemy").textContent = st.emoji;
+  $("stageInd").textContent = `STAGE ${G.stageIndex+1} / 5`;
+  nextWord();
+  updateBars();
+  scheduleEnemyAttack();
+  loopUlt();
+}
+
+//---- 次の単語 ----
+function nextWord(){
+  const pool = WORDS[cur.stage.tier];
+  const w = pool[Math.floor(Math.random()*pool.length)];
+  cur.target = w[0];
+  cur.targetMeaning = w[1];
+  cur.typed = "";
+  renderWord();
+  $("meaning").textContent = "「" + cur.targetMeaning + "」";
+}
+
+function renderWord(){
+  const t = cur.target, n = cur.typed.length;
+  let html = "";
+  for(let i=0;i<t.length;i++){
+    let cls = i<n ? "done" : (i===n ? "cur" : "todo");
+    let ch = t[i]===" " ? "␣" : t[i];
+    html += `<span class="${cls}">${ch}</span>`;
+  }
+  $("romaji").innerHTML = html;
+}
+
+//---- バー更新 ----
+function updateBars(){
+  const ph = Math.max(0, cur.pHp), eh = Math.max(0, cur.eHp);
+  $("pHp").style.width = (ph/G.maxHp*100)+"%";
+  $("pHpL").textContent = `HP ${Math.ceil(ph)} / ${G.maxHp}`;
+  $("eHp").style.width = (eh/cur.eMaxHp*100)+"%";
+  $("eHpL").textContent = `HP ${Math.ceil(eh)} / ${cur.eMaxHp}`;
+  $("pMp").style.width = cur.pMp+"%";
+  $("pMpL").textContent = cur.pMp>=100 ? "MP 必殺技OK! (Ctrl+J)" : `MP ${cur.pMp} / 100`;
+  $("mpBar").classList.toggle("ult-ready", cur.pMp>=100 && !cur.ultActive);
+}
+
+//============== タイピング入力 ==============
+document.addEventListener("keydown", (e)=>{
+  if(!cur || cur.over) return;
+  if($("battle").classList.contains("hidden")) return;
+
+  // 必殺技コマンド Ctrl+J
+  if(e.ctrlKey && (e.key==="j" || e.key==="J")){
+    e.preventDefault();
+    tryUltimate();
+    return;
+  }
+  if(e.ctrlKey || e.metaKey || e.altKey) return;
+
+  // 入力対象は英字・スペースのみ
+  let k = e.key;
+  if(k === "Backspace"){
+    cur.typed = cur.typed.slice(0,-1);
+    renderWord();
+    e.preventDefault();
+    return;
+  }
+  if(k.length !== 1) return;
+  k = k.toLowerCase();
+  const expected = cur.target[cur.typed.length];
+  if(k === expected){
+    cur.typed += k;
+    renderWord();
+    if(cur.typed.length === cur.target.length){
+      wordComplete();
+    }
+  } else {
+    // ミス：コンボ途切れ＆軽い揺れ
+    cur.combo = 0;
+    $("combo").textContent = "";
+    $("typePanel").classList.remove("shake");
+    void $("typePanel").offsetWidth;
+    $("typePanel").classList.add("shake");
+  }
+});
+
+//---- 単語完成＝攻撃 ----
+function wordComplete(){
+  cur.wordsCleared++;
+  cur.combo++;
+  // MPチャージ
+  cur.pMp = Math.min(100, cur.pMp + 12);
+
+  // ダメージ計算
+  let mult = G.char.atk * (cur.ultActive ? 2.2 : 1);
+  let comboBonus = 1 + Math.min(cur.combo, 10) * 0.03; // 連続成功でちょい上昇
+  let dmg = Math.round(cur.damagePerHit * mult * comboBonus);
+  cur.eHp -= dmg;
+
+  showDamage($("enemy"), dmg, cur.ultActive ? "var(--warn)" : "#fff");
+  hitEffect($("enemy"));
+  beep(cur.ultActive ? 880 : 660, 0.05);
+
+  $("combo").textContent = cur.combo>=2 ? `${cur.combo} コンボ！` : "";
+  updateBars();
+
+  if(cur.eHp <= 0){
+    enemyDefeated();
+  } else {
+    nextWord();
+  }
+}
+
+//============== 必殺技 ==============
+function tryUltimate(){
+  if(cur.pMp < 100 || cur.ultActive) return;
+  cur.pMp = 0;
+  cur.ultActive = true;
+  cur.ultUntil = performance.now() + 8000; // 8秒間
+  const b = $("ultBanner");
+  b.textContent = "✦ " + G.char.ult + " ✦";
+  b.classList.remove("show"); void b.offsetWidth; b.classList.add("show");
+  $("player").classList.add("flash");
+  setTimeout(()=>$("player").classList.remove("flash"), 250);
+  beep(1046, 0.12); setTimeout(()=>beep(1318,0.12),120);
+  updateBars();
+}
+
+function loopUlt(){
+  if(!cur || cur.over) return;
+  if(cur.ultActive && performance.now() > cur.ultUntil){
+    cur.ultActive = false;
+    updateBars();
+  }
+  requestAnimationFrame(loopUlt);
+}
+
+//============== 敵の攻撃 ==============
+let enemyTimer = null;
+function scheduleEnemyAttack(){
+  clearTimeout(enemyTimer);
+  enemyTimer = setTimeout(()=>{
+    if(!cur || cur.over) return;
+    enemyAttack();
+    scheduleEnemyAttack();
+  }, cur.stage.interval);
+}
+
+function enemyAttack(){
+  let dmg = Math.round(cur.stage.atk / G.char.def);
+  cur.pHp -= dmg;
+  showDamage($("player"), dmg, "var(--hp)");
+  hitEffect($("player"));
+  beep(220, 0.08);
+  updateBars();
+  if(cur.pHp <= 0){
+    gameOver();
+  }
+}
+
+//============== 演出 ==============
+function hitEffect(el){
+  el.classList.remove("shake");
+  void el.offsetWidth;
+  el.classList.add("shake");
+  el.classList.add("flash");
+  setTimeout(()=>el.classList.remove("flash"), 250);
+}
+function showDamage(el, dmg, color){
+  const r = el.getBoundingClientRect();
+  const arena = $("battle").getBoundingClientRect();
+  const pop = document.createElement("div");
+  pop.className = "dmg-pop";
+  pop.textContent = "-" + dmg;
+  pop.style.color = color;
+  pop.style.left = (r.left - arena.left + r.width/2 - 20 + (Math.random()*30-15)) + "px";
+  pop.style.top  = (r.top - arena.top + 10) + "px";
+  $("battle").appendChild(pop);
+  setTimeout(()=>pop.remove(), 800);
+}
+
+// 簡単な効果音
+let actx = null;
+function beep(freq, dur){
+  try{
+    if(!actx) actx = new (window.AudioContext||window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = freq; o.type = "square";
+    g.gain.value = 0.04;
+    o.connect(g); g.connect(actx.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+    o.stop(actx.currentTime + dur);
+  }catch(e){}
+}
+
+//============== 勝敗・進行 ==============
+function enemyDefeated(){
+  cur.over = true;
+  clearTimeout(enemyTimer);
+  if(G.stageIndex >= STAGES.length - 1){
+    showOverlay("🎉 GAME CLEAR 🎉",
+      `全5ステージ制覇！<br>あなたは真の<span class="ult-name-tag">言霊の戦士</span>です。`,
+      "もう一度遊ぶ", resetToTitle);
+  } else {
+    showOverlay(`STAGE ${G.stageIndex+1} CLEAR!`,
+      `${cur.stage.name} を倒した！<br>体力が全回復して次のステージへ進みます。`,
+      "次のステージへ", ()=>{
+        G.stageIndex++;
+        startStage(); // 次ステージは体力全回復で開始
+        removeOverlay();
+      });
+  }
+}
+
+function gameOver(){
+  cur.over = true;
+  clearTimeout(enemyTimer);
+  showOverlay("💀 GAME OVER 💀",
+    `${cur.stage.name} に敗れた…（STAGE ${G.stageIndex+1}）<br>もう一度挑戦しよう！`,
+    "タイトルへ", resetToTitle);
+}
+
+//============== オーバーレイ ==============
+function showOverlay(title, body, btnText, onClick){
+  removeOverlay();
+  const ov = document.createElement("div");
+  ov.className = "overlay"; ov.id = "overlay";
+  ov.innerHTML = `<h2>${title}</h2><p>${body}</p>`;
+  const btn = document.createElement("button");
+  btn.className = "go"; btn.textContent = btnText;
+  btn.onclick = onClick;
+  ov.appendChild(btn);
+  document.body.appendChild(ov);
+  beep(523,0.1); setTimeout(()=>beep(659,0.15),120);
+}
+function removeOverlay(){ const o=$("overlay"); if(o) o.remove(); }
+
+function resetToTitle(){
+  removeOverlay();
+  cur = null; G = null;
+  $("battle").classList.add("hidden");
+  $("title").classList.remove("hidden");
+}
+
+//============== 初期化 ==============
+buildCharList();
+</script>
+</body>
+</html>
