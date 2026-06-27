@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>スペースシューター</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -12,28 +12,29 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 100vh;
+    min-height: 100svh;
     font-family: 'Courier New', monospace;
     color: #fff;
+    touch-action: none;
+    overflow: hidden;
   }
   #ui {
     display: flex;
-    gap: 40px;
-    margin-bottom: 10px;
-    font-size: 18px;
-    letter-spacing: 2px;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px 24px;
+    margin-bottom: 6px;
+    font-size: 13px;
+    letter-spacing: 1px;
+    padding: 0 8px;
   }
   #ui span { color: #0ff; }
   canvas {
     border: 1px solid #0ff;
     box-shadow: 0 0 20px #0ff4;
     display: block;
-  }
-  #message {
-    margin-top: 16px;
-    font-size: 14px;
-    color: #888;
-    letter-spacing: 1px;
+    max-width: 100vw;
+    max-height: calc(100svh - 60px);
   }
   #overlay {
     position: fixed;
@@ -46,13 +47,13 @@
     gap: 20px;
     z-index: 10;
   }
-  #overlay h1 { font-size: 48px; color: #0ff; text-shadow: 0 0 20px #0ff; }
-  #overlay p { font-size: 20px; color: #fff; }
-  #overlay .sub { font-size: 14px; color: #888; }
+  #overlay h1 { font-size: 40px; color: #0ff; text-shadow: 0 0 20px #0ff; }
+  #overlay p { font-size: 18px; color: #fff; }
+  #overlay .sub { font-size: 13px; color: #888; text-align: center; padding: 0 20px; }
   #overlay button {
     margin-top: 10px;
-    padding: 14px 40px;
-    font-size: 20px;
+    padding: 16px 48px;
+    font-size: 22px;
     font-family: inherit;
     background: transparent;
     border: 2px solid #0ff;
@@ -61,7 +62,7 @@
     letter-spacing: 3px;
     transition: all 0.2s;
   }
-  #overlay button:hover {
+  #overlay button:hover, #overlay button:active {
     background: #0ff;
     color: #000;
     box-shadow: 0 0 20px #0ff;
@@ -78,19 +79,30 @@
   <div style="color:#0af">SPR: <span id="spreadEl">-</span></div>
 </div>
 <canvas id="c" width="480" height="600"></canvas>
-<div id="message">← → 移動 &nbsp;|&nbsp; スペース / クリック で発射</div>
 
 <div id="overlay">
   <h1>SPACE SHOOTER</h1>
   <p>エイリアンを倒せ！</p>
-  <div class="sub">← → 移動 &nbsp;|&nbsp; スペース / クリック で発射</div>
+  <div class="sub">ドラッグで移動 / 自動発射<br>画面中央タップで一時停止</div>
   <button id="startBtn">S T A R T</button>
 </div>
 
 <script>
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
-const W = canvas.width, H = canvas.height;
+
+// キャンバスをスマホ画面に合わせてリサイズ
+function resizeCanvas() {
+  const maxW = window.innerWidth;
+  const maxH = window.innerHeight - 60;
+  const scale = Math.min(maxW / 480, maxH / 600);
+  canvas.style.width = (480 * scale) + 'px';
+  canvas.style.height = (600 * scale) + 'px';
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+const W = 480, H = 600;
 
 const scoreEl = document.getElementById('scoreEl');
 const levelEl = document.getElementById('levelEl');
@@ -101,7 +113,7 @@ const overlay = document.getElementById('overlay');
 const startBtn = document.getElementById('startBtn');
 
 // --- State ---
-let state = 'title'; // title | playing | dead | gameover
+let state = 'title'; // title | playing | paused | gameover
 let score, lives, level, hiScore = 0;
 let player, bullets, enemies, particles, enemyBullets, items;
 let keys = {};
@@ -110,12 +122,15 @@ let enemyShootTimer = 0;
 let levelUpTimer = 0;
 let starField = [];
 
-// powerup types: 'rapid' = faster shoot, 'spread' = more bullets
+// タッチ操作
+let touchActive = false;
+let touchStartX = 0;
+let touchStartPlayerX = 0;
+
 const ITEM_SIZE = 18;
 const BASE_COOLDOWN = 12;
 const MIN_COOLDOWN = 3;
 
-// --- Stars ---
 for (let i = 0; i < 80; i++) {
   starField.push({ x: Math.random() * W, y: Math.random() * H, s: Math.random() * 2 + 0.3, v: Math.random() * 0.5 + 0.2 });
 }
@@ -161,7 +176,6 @@ function drawShip(x, y, w, h, color, invincible) {
   if (invincible && Math.floor(invincible / 5) % 2 === 0) return;
   ctx.save();
   ctx.translate(x, y);
-  // body
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.moveTo(0, -h/2);
@@ -171,12 +185,10 @@ function drawShip(x, y, w, h, color, invincible) {
   ctx.lineTo(-w/2, h/2);
   ctx.closePath();
   ctx.fill();
-  // cockpit
   ctx.fillStyle = '#0ff';
   ctx.beginPath();
   ctx.ellipse(0, -h/6, w/6, h/5, 0, 0, Math.PI*2);
   ctx.fill();
-  // engine glow
   ctx.fillStyle = '#ff0';
   ctx.fillRect(-w/6, h/3, w/3, 6);
   ctx.restore();
@@ -189,7 +201,6 @@ function drawEnemy(e) {
   const colors = ['#f0f', '#f80', '#f00'];
   ctx.fillStyle = colors[e.type];
   if (e.type === 0) {
-    // Basic bug
     ctx.beginPath();
     ctx.ellipse(0, 0, e.w/2, e.h/2, 0, 0, Math.PI*2);
     ctx.fill();
@@ -197,13 +208,11 @@ function drawEnemy(e) {
     ctx.beginPath();
     ctx.ellipse(0, -3, e.w/4, e.h/4, 0, 0, Math.PI*2);
     ctx.fill();
-    // antennae
     ctx.strokeStyle = colors[e.type];
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(-8,-e.h/2); ctx.lineTo(-14,-e.h/2-8); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(8,-e.h/2); ctx.lineTo(14,-e.h/2-8); ctx.stroke();
   } else if (e.type === 1) {
-    // UFO
     ctx.beginPath();
     ctx.ellipse(0, 4, e.w/2, e.h/3, 0, 0, Math.PI*2);
     ctx.fill();
@@ -212,7 +221,6 @@ function drawEnemy(e) {
     ctx.ellipse(0, -2, e.w/3, e.h/3, 0, 0, Math.PI*2);
     ctx.fill();
   } else {
-    // Boss bug
     ctx.beginPath();
     ctx.moveTo(0, -e.h/2);
     ctx.lineTo(e.w/2, 0);
@@ -284,13 +292,23 @@ function rect(ax,ay,aw,ah, bx,by,bw,bh) {
          ay - ah/2 < by + bh/2 && ay + ah/2 > by - bh/2;
 }
 
+// タッチ座標をキャンバス内座標に変換
+function toCanvasX(clientX) {
+  const r = canvas.getBoundingClientRect();
+  return (clientX - r.left) * (W / r.width);
+}
+function toCanvasY(clientY) {
+  const r = canvas.getBoundingClientRect();
+  return (clientY - r.top) * (H / r.height);
+}
+
 // --- Main loop ---
 let last = 0;
 function loop(ts) {
   const dt = Math.min((ts - last) / 16.67, 3);
   last = ts;
 
-  // Stars
+  // Stars（一時停止中も流れる）
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
   for (const s of starField) {
@@ -300,18 +318,37 @@ function loop(ts) {
     ctx.fillRect(s.x, s.y, s.s, s.s);
   }
 
+  if (state === 'paused') {
+    // 一時停止中の表示
+    drawShip(player.x, player.y, player.w, player.h, '#4af', 0);
+    for (const e of enemies) drawEnemy(e);
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#0ff';
+    ctx.font = 'bold 36px monospace';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#0ff'; ctx.shadowBlur = 20;
+    ctx.fillText('PAUSE', W/2, H/2 - 20);
+    ctx.shadowBlur = 0;
+    ctx.font = '16px monospace';
+    ctx.fillStyle = '#aaa';
+    ctx.fillText('画面中央をタップして再開', W/2, H/2 + 20);
+    requestAnimationFrame(loop);
+    return;
+  }
+
   if (state !== 'playing') { requestAnimationFrame(loop); return; }
 
-  // Player movement
+  // Player movement（キーボード）
   if (keys['ArrowLeft'] || keys['a']) player.x -= player.speed * dt;
   if (keys['ArrowRight'] || keys['d']) player.x += player.speed * dt;
   player.x = Math.max(player.w/2, Math.min(W - player.w/2, player.x));
 
-  // Shoot
+  // 自動発射（タッチ中 or スペースキー）
   shootCooldown -= dt;
-  if ((keys[' '] || keys['shoot']) && shootCooldown <= 0) {
+  if (shootCooldown <= 0) {
     const cooldown = Math.max(MIN_COOLDOWN, BASE_COOLDOWN - player.rapidLevel * 2);
-    const spread = player.spreadLevel; // 0=1way, 1=3way, 2=5way
+    const spread = player.spreadLevel;
     const angles = spread === 0 ? [0] : spread === 1 ? [-0.18, 0, 0.18] : [-0.32, -0.16, 0, 0.16, 0.32];
     for (const a of angles) {
       bullets.push({ x: player.x, y: player.y - 20, vx: Math.sin(a) * 10, vy: -Math.cos(a) * 10 });
@@ -327,7 +364,7 @@ function loop(ts) {
     if (b.y < -10 || b.x < -10 || b.x > W + 10) bullets.splice(i, 1);
   }
 
-  // Enemy move — check bounds BEFORE moving to avoid multi-frame wall sticking
+  // Enemy move
   if (enemies.length > 0) {
     const dir = enemies[0].dir;
     const vx = enemies[0].vx;
@@ -371,7 +408,6 @@ function loop(ts) {
           const pts = [10, 20, 50][e.type];
           score += pts * level;
           spawnParticles(e.x, e.y, ['#f0f','#f80','#f00'][e.type], 14);
-          // Item drop: 5% chance
           if (Math.random() < 0.05) {
             const type = Math.random() < 0.5 ? 'rapid' : 'spread';
             items.push({ x: e.x, y: e.y, type });
@@ -394,7 +430,6 @@ function loop(ts) {
         break;
       }
     }
-    // Collision: enemies vs player
     for (const e of enemies) {
       if (rect(e.x, e.y, e.w, e.h, player.x, player.y, player.w, player.h)) {
         loseLife();
@@ -415,7 +450,7 @@ function loop(ts) {
     if (player.spreadTimer <= 0) { player.spreadTimer = 0; player.spreadLevel = 0; updateUI(); }
   }
 
-  // Items: move down, check pickup
+  // Items
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
     item.y += 2 * dt;
@@ -423,7 +458,7 @@ function loop(ts) {
     if (rect(item.x, item.y, ITEM_SIZE, ITEM_SIZE, player.x, player.y, player.w, player.h)) {
       if (item.type === 'rapid') {
         player.rapidLevel = Math.min(player.rapidLevel + 1, 4);
-        player.rapidTimer += 300; // +5秒（60fps × 5）
+        player.rapidTimer += 300;
       } else {
         player.spreadLevel = Math.min(player.spreadLevel + 1, 2);
         player.spreadTimer += 300;
@@ -465,17 +500,10 @@ function loop(ts) {
     ctx.globalAlpha = 1;
   }
 
-  // Draw items
   for (const item of items) drawItem(item);
-
-  // Draw enemies
   for (const e of enemies) drawEnemy(e);
-
-  // Draw bullets
   for (const b of bullets) drawBullet(b, false);
   for (const b of enemyBullets) drawBullet(b, true);
-
-  // Draw player
   drawShip(player.x, player.y, player.w, player.h, '#4af', player.invincible);
 
   // Level up message
@@ -520,18 +548,64 @@ function startGame() {
   initGame();
 }
 
-// --- Input ---
+// --- キーボード入力 ---
 document.addEventListener('keydown', e => {
   keys[e.key] = true;
   if (e.key === ' ') e.preventDefault();
+  if (e.key === 'Escape' || e.key === 'p') togglePause();
 });
 document.addEventListener('keyup', e => { keys[e.key] = false; });
-canvas.addEventListener('click', () => { keys['shoot'] = true; setTimeout(() => keys['shoot'] = false, 100); });
+
+// --- マウス操作（PC）---
 canvas.addEventListener('mousemove', e => {
   if (state !== 'playing') return;
-  const rect = canvas.getBoundingClientRect();
-  player.x = (e.clientX - rect.left) * (W / rect.width);
+  const r = canvas.getBoundingClientRect();
+  player.x = Math.max(player.w/2, Math.min(W - player.w/2, (e.clientX - r.left) * (W / r.width)));
 });
+
+// --- タッチ操作（スマホ）---
+// 画面中央タップ：一時停止／再開
+// ドラッグ：自機を相対移動
+
+function togglePause() {
+  if (state === 'playing') state = 'paused';
+  else if (state === 'paused') state = 'playing';
+}
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (state === 'title' || state === 'gameover') return;
+
+  const touch = e.changedTouches[0];
+  const cx = toCanvasX(touch.clientX);
+  const cy = toCanvasY(touch.clientY);
+
+  // 画面中央エリア（縦1/3〜2/3、横1/4〜3/4）タップで一時停止切替
+  if (cx > W * 0.25 && cx < W * 0.75 && cy > H * 0.33 && cy < H * 0.67) {
+    togglePause();
+    return;
+  }
+
+  if (state !== 'playing') return;
+  touchActive = true;
+  touchStartX = touch.clientX;
+  touchStartPlayerX = player.x;
+}, { passive: false });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (state !== 'playing' || !touchActive) return;
+  const touch = e.changedTouches[0];
+  const r = canvas.getBoundingClientRect();
+  const scaleX = W / r.width;
+  const dx = (touch.clientX - touchStartX) * scaleX;
+  player.x = Math.max(player.w/2, Math.min(W - player.w/2, touchStartPlayerX + dx));
+}, { passive: false });
+
+canvas.addEventListener('touchend', e => {
+  e.preventDefault();
+  touchActive = false;
+}, { passive: false });
 
 startBtn.addEventListener('click', startGame);
 
