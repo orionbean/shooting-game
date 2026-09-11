@@ -10,7 +10,7 @@
     {
       "name": "typing-battle",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "4321", "--directory", "/Users/karasawaisamunari/Claude/typing-battle"],
+      "runtimeArgs": ["-m", "http.server", "4321", "--directory", "/Users/karasawaisamunari/typing-battle"],
       "port": 4321
     }
   ]
